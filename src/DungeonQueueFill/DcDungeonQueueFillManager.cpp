@@ -19,8 +19,21 @@
 #include "DcModuleEnable.h"
 #include "DungeonQueueFill/DcDungeonQueueFillJob.h"
 #include "Ai/Dungeon/DungeonClear/Settings/DcSettings.h"
+#include "TofuAutonomousAlt.h"
 
 using namespace lfg;
+
+namespace
+{
+    // Tofu: the queueing character leads a Tofu Worldview autonomous alt party that mod-autonomous-altbots has put in
+    // the Dungeon Finder, and DungeonQueueFill.TofuParties is on.
+    bool TofuPartyQueue(Player* player)
+    {
+        return player && DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.TofuParties") &&
+               TofuAutonomousAlt::IsTofuPartyBot(player) &&
+               TofuAutonomousAlt::IsDungeonBusy(player->GetGUID().GetCounter());
+    }
+}
 
 DcDungeonQueueFillManager& DcDungeonQueueFillManager::Instance()
 {
@@ -62,7 +75,11 @@ std::string DcDungeonQueueFillManager::RefuseReason(Player* player,
 
     if (!DcModule::IsEnabled())
         return "module disabled";
-    if (!DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.Enable"))
+
+    // Tofu: the leader of a Tofu Worldview autonomous alt party queueing for its dungeon run gets a fill when
+    // DungeonQueueFill.TofuParties is on, whatever DungeonQueueFill.Enable says for real players.
+    bool const tofuParty = TofuPartyQueue(player);
+    if (!tofuParty && !DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.Enable"))
         return "DungeonQueueFill.Enable is off";
 
     // A bot queueing is the stock RandomBotJoinLfg behaviour and none of our
@@ -72,7 +89,7 @@ std::string DcDungeonQueueFillManager::RefuseReason(Player* player,
     // itself — there is a real person at the keyboard who opened the Dungeon
     // Finder and clicked Find Group, which is the exact case this feature
     // exists for. Testing GET_PLAYERBOT_AI alone refused every one of them.
-    if (GET_PLAYERBOT_AI(player) && !IsSelfBot(player))
+    if (GET_PLAYERBOT_AI(player) && !IsSelfBot(player) && !tofuParty)
         return "queuing character is a bot";
 
     std::uint32_t const minLevel =
@@ -300,10 +317,13 @@ void DcDungeonQueueFillManager::TickDeferred(std::uint32_t diff)
 
 void DcDungeonQueueFillManager::OnBotProposal(Player* bot, WorldPacket const& packet)
 {
-    if (!bot || _jobs.empty() || _inProposalAccept)
+    if (!bot || _inProposalAccept)
         return;
 
-    bool wanted = false;
+    // Tofu: members of an autonomous alt party queued for its run answer the proposal here too, for the same reason
+    // the fill's own bots do (one missed AI tick would deny the whole party's proposal).
+    bool wanted = TofuAutonomousAlt::IsTofuPartyBot(bot) &&
+                  TofuAutonomousAlt::IsDungeonBusy(bot->GetGUID().GetCounter());
     for (auto const& job : _jobs)
         if (job->WantsProposalAcceptFor(bot->GetGUID()))
         {
@@ -358,7 +378,8 @@ void DcDungeonQueueFillManager::Tick(std::uint32_t diff)
     // Turning the feature off mid-flight releases what is in flight rather
     // than stranding logged-in bots in a queue nobody is watching.
     if (!DcModule::IsEnabled() ||
-        !DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.Enable"))
+        (!DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.Enable") &&
+         !DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.TofuParties")))
     {
         _deferred.clear();
         ReleaseAll("feature turned off mid-flight");

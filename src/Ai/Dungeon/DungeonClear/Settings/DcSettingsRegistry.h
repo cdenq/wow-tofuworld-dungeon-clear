@@ -848,6 +848,8 @@ inline constexpr DcSettingDef kDcSettings[] =
     { "DungeonQueueFill.GearQuality",     DcType::UInt,   0,  0,      7, false },
     { "DungeonQueueFill.AutoClear",       DcType::Bool,   0,  0,      1, false },
     { "DungeonQueueFill.LogoutOnRelease", DcType::Bool,   1,  0,      1, false },
+    // Tofu: fill for Tofu Worldview autonomous alt parties (their leader queues), independent of Enable.
+    { "DungeonQueueFill.TofuParties",     DcType::Bool,   1,  0,      1, false },
 
     // Battleground instant queue fill (DungeonClear.BgQueueFill.*). Same
     // server-policy / read-every-tick shape as the dungeon fill above, and a

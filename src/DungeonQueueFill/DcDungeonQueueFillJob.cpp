@@ -42,6 +42,7 @@
 #include "Util/DcProvisionBudget.h"
 #include "Util/DcDungeonAccess.h"
 #include "Util/DcPoolBots.h"
+#include "TofuAutonomousAlt.h"
 
 using namespace lfg;
 
@@ -1142,7 +1143,8 @@ void DcDungeonQueueFillJob::TickFormed()
     // Opt-in: run the dungeon for the player instead of with them. Issued once,
     // and only once everyone is actually on the dungeon map — `dc on` before
     // the teleport has no boss roster to work with.
-    if (!_autoClearIssued &&
+    // Tofu: an autonomous alt party's run is started by the Tofu party runner, not here.
+    if (!_autoClearIssued && !TofuAutonomousAlt::IsTofuPartyBot(player) &&
         DcSettings::GetBool(ObjectGuid::Empty, "DungeonQueueFill.AutoClear"))
     {
         for (Slot const& slot : _slots)

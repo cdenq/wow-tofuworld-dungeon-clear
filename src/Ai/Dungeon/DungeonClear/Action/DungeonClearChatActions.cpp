@@ -35,6 +35,7 @@
 #include "Ai/Dungeon/DungeonClear/Value/DungeonBossesValue.h"
 #include "Ai/Dungeon/DungeonClear/Value/DungeonClearStateValues.h"
 #include "Playerbots.h"
+#include "TofuAutonomousAlt.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 
 namespace
@@ -68,8 +69,11 @@ namespace
         // own PlayerbotAI has master == bot). Without this exception the
         // moment a player enables bot self mode they would be silently
         // locked out of every dc command.
+        // Tofu: a member of a Tofu Worldview autonomous alt party may run its own group's clear (there is no human in
+        // the party to ask).
+        bool const tofuParty = TofuAutonomousAlt::IsTofuPartyBot(owner);
         if (GET_PLAYERBOT_AI(owner))
-            if (!DcPlayerbotCompat::IsSelfBot(owner))
+            if (!DcPlayerbotCompat::IsSelfBot(owner) && !tofuParty)
                 return false;
         if (!bot || !bot->GetGroup())
             return false;

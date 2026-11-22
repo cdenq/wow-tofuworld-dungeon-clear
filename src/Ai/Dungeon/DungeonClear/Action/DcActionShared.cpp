@@ -77,6 +77,7 @@
 #include "DcActionShared.h"
 #include "Ai/Dungeon/DungeonClear/DcValueKeys.h"
 #include "Util/DcPlayerbotsConfig.h"
+#include "TofuAutonomousAlt.h"
 
 namespace DcActionShared
 {
@@ -274,6 +275,10 @@ namespace DcActionShared
         // and the two leader-fight latches (leader-combat-since / party-engaged) —
         // in lockstep. See DcRunState. The pull preference/bool + daze revoke below
         // are deliberately separate (their pre-run lifetime differs).
+        // Tofu: tell mod-autonomous-altbots' party that its run ended (a leadership hand-over is not an end).
+        if (bot && DcRun::Of(ctx).enabled && reason.rfind("Dungeon clear moved to", 0) != 0)
+            TofuAutonomousAlt::ReportDungeonClearEnded(bot, reason == kReasonAllCleared);
+
         DcRun::Of(ctx).Reset();
         if (bot)
         {

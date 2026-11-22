@@ -108,6 +108,7 @@
 #include "TestRun/DcTestPlanManager.h"
 #include "Lab/DcLabManager.h"
 #include "TestRun/DcTestRunManager.h"
+#include "TofuPartyRunner.h"
 
 namespace
 {
@@ -619,6 +620,9 @@ public:
 
         if (!DcModule::IsEnabled())
             return;
+
+        // Tofu: start the clears that Tofu Worldview autonomous alt parties queued for.
+        TofuPartyRunner::Tick(diff);
 
         DcFollowerLifecycle::ReapOrphanedFollows();
         // Authoritative advanced-pull passive teardown: release any follower DC

@@ -1910,6 +1910,21 @@ DungeonClear.DungeonQueueFill.AutoClear = 0
 
 DungeonClear.DungeonQueueFill.LogoutOnRelease = 1
 
+#
+#    DungeonClear.DungeonQueueFill.TofuParties
+#        Tofu Worldview fork. 1 = fill the Dungeon Finder queue of a
+#        mod-autonomous-altbots party (its bot leader queues for the party's
+#        dungeon run) with the same pool bots, even while
+#        DungeonQueueFill.Enable is 0 for real players. The party's clear is
+#        started by the Tofu party runner once everyone is inside, not by
+#        DungeonQueueFill.AutoClear. 0 = parties smaller than five do not go
+#        to dungeons.
+#
+#        Default: 1
+#
+
+DungeonClear.DungeonQueueFill.TofuParties = 1
+
 ###############################################################################
 #
 #   BATTLEGROUND INSTANT QUEUE FILL (DungeonClear.BgQueueFill.*)
