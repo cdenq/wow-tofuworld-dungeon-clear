@@ -14,6 +14,8 @@
 #include "Player.h"
 #include "Timer.h"
 
+#include <unordered_map>
+
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "TofuAutonomousAlt.h"
@@ -29,6 +31,23 @@ namespace
 {
     constexpr uint32 kTickMs = 1000;
     constexpr uint32 kNoTankGiveUpMs = 90 * IN_MILLISECONDS;
+    // From the first pass that finds the leader in the dungeon: the whole group never got inside, or `dc on` kept
+    // being refused. Not from the request's `since`, which is stamped at the Dungeon Finder join and includes the queue.
+    constexpr uint32 kStartGiveUpMs = 90 * IN_MILLISECONDS;
+    // At most one `dc on` attempt per request this often (a refusal logs a warning).
+    constexpr uint32 kDcOnRetryMs = 10 * IN_MILLISECONDS;
+
+    // Runner-local state of one request, keyed by the party leader. Touched only from Tick (world thread).
+    struct RequestState
+    {
+        uint32 since = 0;            // the request's `since`; a different value means a new request
+        bool seenInDungeon = false;
+        uint32 inDungeonSince = 0;   // getMSTime() of the first pass that found the leader in the dungeon
+        bool triedDcOn = false;
+        uint32 lastDcOnAt = 0;
+    };
+
+    std::unordered_map<ObjectGuid, RequestState> g_States;
 
     uint32 g_Elapsed = 0;
 
@@ -59,7 +78,23 @@ namespace TofuPartyRunner
         g_Elapsed = 0;
 
         uint32 const now = getMSTime();
-        for (TofuAutonomousAlt::DungeonClearRequest const& request : TofuAutonomousAlt::GetDungeonClearRequests())
+        std::vector<TofuAutonomousAlt::DungeonClearRequest> const requests = TofuAutonomousAlt::GetDungeonClearRequests();
+
+        // Forget requests the module has cancelled.
+        for (auto itr = g_States.begin(); itr != g_States.end();)
+        {
+            bool live = false;
+            for (TofuAutonomousAlt::DungeonClearRequest const& request : requests)
+                if (request.leader == itr->first)
+                    live = true;
+
+            if (live)
+                ++itr;
+            else
+                itr = g_States.erase(itr);
+        }
+
+        for (TofuAutonomousAlt::DungeonClearRequest const& request : requests)
         {
             if (request.started)
                 continue;
@@ -69,8 +104,30 @@ namespace TofuPartyRunner
             if (!leader || !group || !leader->IsInWorld() || !leader->GetMap() || !leader->GetMap()->IsDungeon())
                 continue;
 
+            RequestState& state = g_States[request.leader];
+            if (state.since != request.since)
+            {
+                state = RequestState();
+                state.since = request.since;
+            }
+            if (!state.seenInDungeon)
+            {
+                state.seenInDungeon = true;
+                state.inDungeonSince = now;
+            }
+            bool const startTimedOut = getMSTimeDiff(state.inDungeonSince, now) > kStartGiveUpMs;
+
             if (!GroupInside(leader, group))
+            {
+                if (startTimedOut)
+                {
+                    LOG_INFO("playerbots.dungeonclear", "TOFU party of {}: the group never got inside the dungeon; giving up",
+                             leader->GetName());
+                    TofuAutonomousAlt::MarkDungeonClearStarted(request.leader);
+                    TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+                }
                 continue;
+            }
 
             Player* tank = DcLeaderSignal::FindLeaderTank(leader);
             PlayerbotAI* tankAI = tank ? GET_PLAYERBOT_AI(tank) : nullptr;
@@ -86,6 +143,19 @@ namespace TofuPartyRunner
                 continue;
             }
 
+            if (state.triedDcOn)
+            {
+                if (startTimedOut)
+                {
+                    LOG_INFO("playerbots.dungeonclear", "TOFU party of {}: dc on was refused; giving up", leader->GetName());
+                    TofuAutonomousAlt::MarkDungeonClearStarted(request.leader);
+                    TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+                    continue;
+                }
+                if (getMSTimeDiff(state.lastDcOnAt, now) < kDcOnRetryMs)
+                    continue;
+            }
+
             // Never wait for a human at a boss; a Hardcore death must end the run, not be resurrected.
             DcSettings::SetOverride(tank->GetGUID(), "WaitAtBoss", 0.0);
             if (request.hardcore)
@@ -98,6 +168,8 @@ namespace TofuPartyRunner
             if (DungeonWing const* wing = DungeonWingRegistry::WingForLfgDungeon(tank->GetMapId(), lfgDungeon))
                 DcRunWing::Set(tank, *wing, DcRunWing::Source::Lfg);
 
+            state.triedDcOn = true;
+            state.lastDcOnAt = now;
             tankAI->DoSpecificAction("dc on", Event("dc", "", leader), true);
             if (DcRun::Of(tankAI).enabled)
             {
