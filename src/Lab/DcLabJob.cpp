@@ -23,6 +23,7 @@
 #include "ObjectMgr.h"
 #include "Pet.h"
 #include "Player.h"
+#include "SpellHistory.h"
 #include "StringFormat.h"
 #include "TemporarySummon.h"
 #include "Timer.h"
@@ -368,7 +369,7 @@ void DcLabJob::ResetParty()
         if (p->GetMaxPower(POWER_MANA) > 0)
             p->SetPower(POWER_MANA, p->GetMaxPower(POWER_MANA));
         p->SetPower(POWER_RAGE, 0);
-        p->RemoveAllSpellCooldown();
+        p->GetSpellHistory()->ResetAllCooldowns();
         p->UnsummonAllTotems();  // a Searing Totem outlived its run into the next
         p->RemoveAllDynObjects();  // a Flamestrike still burning where the pack respawns
         if (Pet* pet = p->GetPet())

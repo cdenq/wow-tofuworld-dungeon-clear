@@ -13,6 +13,7 @@
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
+#include "SpellHistory.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SharedDefines.h"
@@ -319,7 +320,7 @@ bool DungeonClearOculusRiderAction::Execute(Event /*event*/)
             st.ocBaseGuid.Clear();
         }
         in.hasEssence = bot->HasItemCount(colour.essence, 1);
-        in.essenceOnCooldown = bot->HasSpellCooldown(colour.callSpell);
+        in.essenceOnCooldown = bot->GetSpellHistory()->HasCooldown(colour.callSpell);
         in.mountIssuedMs = st.ocMountIssuedMs;
         in.essenceWaitSinceMs = st.ocEssenceWaitSinceMs;
         if (!in.hasEssence && in.island == SITE_R1_GIVERS)

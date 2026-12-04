@@ -36,6 +36,7 @@
 #include "Log.h"
 #include "Map.h"
 #include "Player.h"
+#include "SpellHistory.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "SpellInfo.h"
@@ -599,7 +600,7 @@ namespace DcRezRecovery
             -> SpellInfo const*
         {
             for (uint32 spellId : spellIds)
-                if (!p->HasSpellCooldown(spellId))
+                if (!p->GetSpellHistory()->HasCooldown(spellId))
                     return sSpellMgr->GetSpellInfo(spellId);
             return nullptr;
         };

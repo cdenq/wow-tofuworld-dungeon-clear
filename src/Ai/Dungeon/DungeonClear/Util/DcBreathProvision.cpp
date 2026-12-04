@@ -15,6 +15,7 @@
 #include "Log.h"
 #include "MotionMaster.h"
 #include "Player.h"
+#include "SpellHistory.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Spell.h"
@@ -93,7 +94,7 @@ namespace
                      "warlock to buff)",
                      p->GetName());
         }
-        if (p->HasSpellCooldown(DcBreathSource::SPELL_ELIXIR_OF_WATER_BREATHING))
+        if (p->GetSpellHistory()->HasCooldown(DcBreathSource::SPELL_ELIXIR_OF_WATER_BREATHING))
             return false;
         DcFormGate::DropBlockingForm(p, elixir);
         SpellCastTargets targets;
