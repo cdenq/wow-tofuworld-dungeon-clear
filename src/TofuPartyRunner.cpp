@@ -45,6 +45,8 @@ namespace
         uint32 inDungeonSince = 0;   // getMSTime() of the first pass that found the leader in the dungeon
         bool triedDcOn = false;
         uint32 lastDcOnAt = 0;
+        ObjectGuid tank;             // the tank given the per-run overrides (DcSettings run owner)
+        bool endReported = false;    // the runner reported the run's end itself (gave up, or the tank is gone)
     };
 
     std::unordered_map<ObjectGuid, RequestState> g_States;
@@ -65,6 +67,39 @@ namespace
                 return false;
         }
         return true;
+    }
+
+    // A started run reports its end from DcActionShared::DisableDungeonClear, which the fork drops when the tank has
+    // no group. When the run's tank is no longer in the leader's group (logged out or removed) and no member still
+    // runs a clear, report the end here, once. A tank still in the group with its run off ended normally and has
+    // reported already.
+    void CheckTankGone(TofuAutonomousAlt::DungeonClearRequest const& request)
+    {
+        auto itr = g_States.find(request.leader);
+        if (itr == g_States.end() || itr->second.endReported || itr->second.tank.IsEmpty())
+            return;
+
+        Player* leader = ObjectAccessor::FindPlayer(request.leader);
+        Group* group = leader ? leader->GetGroup() : nullptr;
+        if (!group)
+            return;
+
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            PlayerbotAI* memberAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
+            if (memberAI && DcRun::Of(memberAI).enabled)
+                return;
+        }
+
+        Player* tank = ObjectAccessor::FindPlayer(itr->second.tank);
+        if (tank && tank->GetGroup() == group)
+            return;
+
+        LOG_INFO("playerbots.dungeonclear", "TOFU party of {}: the clear's tank left the group; reporting the run ended",
+                 leader->GetName());
+        TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+        itr->second.endReported = true;
     }
 }
 
@@ -91,13 +126,21 @@ namespace TofuPartyRunner
             if (live)
                 ++itr;
             else
+            {
+                // The run is over: drop the per-run overrides given to its tank.
+                if (!itr->second.tank.IsEmpty())
+                    DcSettings::ClearRun(itr->second.tank);
                 itr = g_States.erase(itr);
+            }
         }
 
         for (TofuAutonomousAlt::DungeonClearRequest const& request : requests)
         {
             if (request.started)
+            {
+                CheckTankGone(request);
                 continue;
+            }
 
             Player* leader = ObjectAccessor::FindPlayer(request.leader);
             Group* group = leader ? leader->GetGroup() : nullptr;
@@ -125,6 +168,7 @@ namespace TofuPartyRunner
                              leader->GetName());
                     TofuAutonomousAlt::MarkDungeonClearStarted(request.leader);
                     TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+                    state.endReported = true;
                 }
                 continue;
             }
@@ -139,6 +183,7 @@ namespace TofuPartyRunner
                              leader->GetName());
                     TofuAutonomousAlt::MarkDungeonClearStarted(request.leader);
                     TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+                    state.endReported = true;
                 }
                 continue;
             }
@@ -150,16 +195,24 @@ namespace TofuPartyRunner
                     LOG_INFO("playerbots.dungeonclear", "TOFU party of {}: dc on was refused; giving up", leader->GetName());
                     TofuAutonomousAlt::MarkDungeonClearStarted(request.leader);
                     TofuAutonomousAlt::ReportDungeonClearEnded(leader, false);
+                    state.endReported = true;
                     continue;
                 }
                 if (getMSTimeDiff(state.lastDcOnAt, now) < kDcOnRetryMs)
                     continue;
             }
 
-            // Never wait for a human at a boss; a Hardcore death must end the run, not be resurrected.
+            if (!state.tank.IsEmpty() && state.tank != tank->GetGUID())
+                DcSettings::ClearRun(state.tank);
+            state.tank = tank->GetGUID();
+
+            // Never wait for a human at a boss; a Hardcore death must end the run, not be resurrected. A normal run
+            // resurrects as the conf says, whatever an earlier Hardcore run left on this tank.
             DcSettings::SetOverride(tank->GetGUID(), "WaitAtBoss", 0.0);
             if (request.hardcore)
                 DcSettings::SetOverride(tank->GetGUID(), "PostCombatRez", 0.0);
+            else
+                DcSettings::ResetOverride(tank->GetGUID(), "PostCombatRez");
 
             DcStrategyGate::Reconcile(tank);
 
